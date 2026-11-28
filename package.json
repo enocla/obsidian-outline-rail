@@ -1,6 +1,6 @@
 {
   "name": "outline-rail",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Obsidian plugin: minimap-style outline rail with section previews",
   "main": "main.js",
   "scripts": {
