@@ -6,16 +6,15 @@
 
 .outline-rail {
 	--outline-rail-row: 9px;
-	--outline-rail-tick-base: 20px;
-	--outline-rail-tick-step: 3px;
-	--outline-rail-indent: 4px;
+	--outline-rail-tick-base: 22px;
+	--outline-rail-tick-step: 4px;
 	--outline-rail-active-extra: 14px;
 
 	position: absolute;
 	top: 50%;
 	transform: translateY(-50%);
 	z-index: 20;
-	width: 56px;
+	width: 48px;
 	max-height: calc(100% - 96px);
 	padding: 8px 0;
 	overflow-y: auto;
@@ -28,7 +27,7 @@
 }
 
 .outline-rail.is-left {
-	left: 4px;
+	left: 0;
 }
 
 .outline-rail.is-right {
@@ -59,14 +58,6 @@
 		width 140ms ease,
 		background-color 140ms ease,
 		opacity 140ms ease;
-}
-
-.outline-rail.is-left .outline-rail-tick {
-	margin-left: calc(var(--depth, 0) * var(--outline-rail-indent));
-}
-
-.outline-rail.is-right .outline-rail-tick {
-	margin-right: calc(var(--depth, 0) * var(--outline-rail-indent));
 }
 
 .outline-rail:hover .outline-rail-tick {
