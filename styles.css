@@ -1,0 +1,213 @@
+/* ── Outline Rail ─────────────────────────────────────────────────────── */
+
+.outline-rail-host {
+	position: relative;
+}
+
+.outline-rail {
+	--outline-rail-row: 9px;
+	--outline-rail-tick-base: 20px;
+	--outline-rail-tick-step: 3px;
+	--outline-rail-indent: 4px;
+	--outline-rail-active-extra: 14px;
+
+	position: absolute;
+	top: 50%;
+	transform: translateY(-50%);
+	z-index: 20;
+	width: 56px;
+	max-height: calc(100% - 96px);
+	padding: 8px 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-width: none;
+}
+
+.outline-rail::-webkit-scrollbar {
+	display: none;
+}
+
+.outline-rail.is-left {
+	left: 4px;
+}
+
+.outline-rail.is-right {
+	/* clear the view's own scrollbar */
+	right: 14px;
+}
+
+.outline-rail-row {
+	display: flex;
+	align-items: center;
+	height: var(--outline-rail-row);
+	padding: 0 8px;
+	cursor: pointer;
+}
+
+.outline-rail.is-right .outline-rail-row {
+	justify-content: flex-end;
+}
+
+.outline-rail-tick {
+	flex: none;
+	height: 2px;
+	border-radius: 1px;
+	background-color: var(--text-faint);
+	opacity: 0.55;
+	width: max(6px, var(--outline-rail-tick-base) - var(--depth, 0) * var(--outline-rail-tick-step));
+	transition:
+		width 140ms ease,
+		background-color 140ms ease,
+		opacity 140ms ease;
+}
+
+.outline-rail.is-left .outline-rail-tick {
+	margin-left: calc(var(--depth, 0) * var(--outline-rail-indent));
+}
+
+.outline-rail.is-right .outline-rail-tick {
+	margin-right: calc(var(--depth, 0) * var(--outline-rail-indent));
+}
+
+.outline-rail:hover .outline-rail-tick {
+	opacity: 0.8;
+}
+
+.outline-rail-row.is-hovered .outline-rail-tick {
+	background-color: var(--text-muted);
+	opacity: 1;
+}
+
+.outline-rail-row.is-active .outline-rail-tick {
+	background-color: var(--text-normal);
+	opacity: 1;
+	width: calc(
+		max(6px, var(--outline-rail-tick-base) - var(--depth, 0) * var(--outline-rail-tick-step)) +
+			var(--outline-rail-active-extra)
+	);
+}
+
+/* ── Hover card ─────────────────────────────────────────────────────── */
+
+.outline-rail-card {
+	position: absolute;
+	z-index: 21;
+	box-sizing: border-box;
+	width: 340px;
+	max-width: calc(100% - 88px);
+	padding: 14px 18px 15px;
+	border-radius: 14px;
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+	box-shadow:
+		0 10px 30px rgba(0, 0, 0, 0.1),
+		0 2px 6px rgba(0, 0, 0, 0.06);
+	font-size: var(--font-ui-medium);
+	line-height: 1.5;
+	pointer-events: none;
+	opacity: 0;
+	visibility: hidden;
+	transition:
+		opacity 120ms ease,
+		transform 120ms ease,
+		top 90ms ease,
+		visibility 0s linear 120ms;
+}
+
+.outline-rail-card.is-left {
+	transform: translateX(-4px);
+}
+
+.outline-rail-card.is-right {
+	transform: translateX(4px);
+}
+
+.outline-rail-card.is-visible {
+	opacity: 1;
+	visibility: visible;
+	transform: none;
+	transition:
+		opacity 120ms ease,
+		transform 120ms ease,
+		top 90ms ease;
+}
+
+.theme-dark .outline-rail-card {
+	background-color: var(--background-secondary);
+	box-shadow:
+		0 10px 30px rgba(0, 0, 0, 0.45),
+		0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+.outline-rail-card-crumbs {
+	margin-bottom: 2px;
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.outline-rail-card-title {
+	color: var(--text-normal);
+	font-weight: var(--font-semibold, 600);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.outline-rail-card-title * {
+	display: inline;
+	margin: 0;
+	padding: 0;
+	font-size: inherit;
+}
+
+.outline-rail-card-title code,
+.outline-rail-card-preview code {
+	padding: 0.05em 0.3em;
+	font-size: 0.88em;
+}
+
+.outline-rail-card-preview {
+	margin-top: 6px;
+	color: var(--text-muted);
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: var(--outline-rail-lines, 3);
+	line-clamp: var(--outline-rail-lines, 3);
+	overflow: hidden;
+	max-height: calc(var(--outline-rail-lines, 3) * 1.5em + 2px);
+	overflow-wrap: anywhere;
+}
+
+/* Flatten rendered Markdown so it reads as a compact excerpt. */
+.outline-rail-card-preview :is(p, ul, ol, blockquote, pre, h1, h2, h3, h4, h5, h6, table, .callout) {
+	margin: 0;
+}
+
+.outline-rail-card-preview :is(h1, h2, h3, h4, h5, h6) {
+	font-size: inherit;
+	line-height: inherit;
+	color: var(--text-normal);
+}
+
+.outline-rail-card-preview :is(ul, ol) {
+	padding-inline-start: 1.2em;
+}
+
+.outline-rail-card-preview pre {
+	padding: 4px 8px;
+	font-size: 0.85em;
+}
+
+.outline-rail-card-preview :is(img, video, iframe, .internal-embed) {
+	max-height: 4.5em;
+	max-width: 100%;
+}
+
+.outline-rail-card-preview .copy-code-button,
+.outline-rail-card-preview .frontmatter-container,
+.outline-rail-card-preview .collapse-indicator {
+	display: none;
+}
