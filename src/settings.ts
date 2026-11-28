@@ -10,6 +10,8 @@ export interface OutlineRailSettings {
 	levels: boolean[];
 	showPreview: boolean;
 	previewLines: number;
+	previewWidth: number;
+	magnify: boolean;
 	showBreadcrumbs: boolean;
 	markdown: boolean;
 	pdf: boolean;
@@ -22,6 +24,8 @@ export const DEFAULT_SETTINGS: OutlineRailSettings = {
 	levels: [true, true, true, true, true, true],
 	showPreview: true,
 	previewLines: 3,
+	previewWidth: 340,
+	magnify: true,
 	showBreadcrumbs: false,
 	markdown: true,
 	pdf: true,
@@ -63,6 +67,16 @@ export class OutlineRailSettingTab extends PluginSettingTab {
 						s.side = v as RailSide;
 						await save();
 					}),
+			);
+
+		new Setting(containerEl)
+			.setName("Magnify ticks near the cursor")
+			.setDesc("Ticks grow as the pointer moves along the rail.")
+			.addToggle((t) =>
+				t.setValue(s.magnify).onChange(async (v) => {
+					s.magnify = v;
+					await save();
+				}),
 			);
 
 		new Setting(containerEl).setName("Documents").setHeading();
@@ -119,6 +133,20 @@ export class OutlineRailSettingTab extends PluginSettingTab {
 					s.showPreview = v;
 					await save();
 				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Preview width")
+			.setDesc("Width of the hover card, in pixels.")
+			.addSlider((sl) =>
+				sl
+					.setLimits(200, 720, 20)
+					.setDynamicTooltip()
+					.setValue(s.previewWidth)
+					.onChange(async (v) => {
+						s.previewWidth = v;
+						await save();
+					}),
 			);
 
 		new Setting(containerEl).setName("Preview lines").addSlider((sl) =>

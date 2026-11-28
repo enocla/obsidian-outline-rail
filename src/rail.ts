@@ -6,6 +6,11 @@ const HIDE_DELAY_MS = 120;
 const NAV_SETTLE_MS = 600;
 const MAX_DEPTH_STYLE = 5;
 
+/** Magnification: rows within this many rows of the pointer grow. */
+const MAGNIFY_RADIUS = 3.5;
+/** Extra length (px) for the tick directly under the pointer. */
+const MAGNIFY_MAX = 20;
+
 /** The tick-mark outline rail mounted in a single view. */
 export class Rail extends Component {
 	private railEl!: HTMLElement;
@@ -17,14 +22,21 @@ export class Rail extends Component {
 	private signature = "";
 	private active = -1;
 	private hovered = -1;
+	private pointerY: number | null = null;
 
 	private alive = false;
 	private refreshSeq = 0;
-	private renderSeq = 0;
-	private cardComponent: Component | null = null;
+	private showSeq = 0;
 	private hideTimer: number | null = null;
-	private frame = 0;
+	private activeFrame = 0;
+	private magnifyFrame = 0;
 	private navLockUntil = 0;
+
+	/** Rendered cards for the current items, keyed by index. Cleared on refresh. */
+	private cards = new Map<number, Promise<HTMLElement>>();
+	/** Owns the render components of every cached card. */
+	private cardOwner: Component | null = null;
+	private warming = false;
 
 	constructor(
 		private plugin: OutlineRailPlugin,
@@ -35,7 +47,7 @@ export class Rail extends Component {
 
 	onload(): void {
 		this.alive = true;
-		const { side, previewLines } = this.plugin.settings;
+		const { side, previewLines, previewWidth } = this.plugin.settings;
 		const host = this.source.host;
 		host.addClass("outline-rail-host");
 
@@ -45,17 +57,22 @@ export class Rail extends Component {
 
 		this.cardEl = host.createDiv({ cls: ["outline-rail-card", `is-${side}`] });
 		this.cardEl.style.setProperty("--outline-rail-lines", String(previewLines));
+		this.cardEl.style.setProperty("--outline-rail-card-width", `${previewWidth}px`);
 
-		this.registerDomEvent(this.listEl, "mousemove", (e) => {
-			const i = this.rowIndex(e.target);
-			if (i < 0) return;
+		this.registerDomEvent(this.railEl, "mousemove", (e) => {
+			this.pointerY = e.clientY;
 			this.cancelHide();
-			this.setHovered(i);
+			const i = this.indexAtY(e.clientY);
+			if (i >= 0) this.setHovered(i);
+			this.queueMagnify();
 		});
-		this.registerDomEvent(this.railEl, "mouseenter", () => this.cancelHide());
-		this.registerDomEvent(this.railEl, "mouseleave", () => this.scheduleHide());
-		this.registerDomEvent(this.listEl, "click", (e) => {
-			const i = this.rowIndex(e.target);
+		this.registerDomEvent(this.railEl, "mouseleave", () => {
+			this.pointerY = null;
+			this.queueMagnify();
+			this.scheduleHide();
+		});
+		this.registerDomEvent(this.railEl, "click", (e) => {
+			const i = this.indexAtY(e.clientY);
 			if (i < 0) return;
 			e.preventDefault();
 			this.source.navigate(this.items[i]);
@@ -86,10 +103,10 @@ export class Rail extends Component {
 
 	onunload(): void {
 		this.alive = false;
-		if (this.frame) cancelAnimationFrame(this.frame);
+		if (this.activeFrame) cancelAnimationFrame(this.activeFrame);
+		if (this.magnifyFrame) cancelAnimationFrame(this.magnifyFrame);
 		this.cancelHide();
-		this.cardComponent?.unload();
-		this.cardComponent = null;
+		this.clearCards();
 		this.railEl.remove();
 		this.cardEl.remove();
 		this.source.host.removeClass("outline-rail-host");
@@ -114,10 +131,18 @@ export class Rail extends Component {
 			return item;
 		});
 
+		// Section text may have changed even if the headings didn't.
+		this.clearCards();
+
 		const signature = this.items.map((it) => `${it.depth}:${it.title}`).join("\n");
 		if (signature !== this.signature) {
 			this.signature = signature;
 			this.renderRows();
+		} else if (this.hovered >= 0) {
+			// Keep the open card in sync with the new content.
+			const i = this.hovered;
+			this.hovered = -1;
+			this.setHovered(i);
 		}
 
 		this.railEl.toggle(this.items.length > 0 && this.items.length >= minHeadings);
@@ -128,28 +153,70 @@ export class Rail extends Component {
 		this.hideCard();
 		this.listEl.empty();
 		this.active = -1;
-		this.rows = this.items.map((it, i) => {
+		this.rows = this.items.map((it) => {
 			const row = this.listEl.createDiv("outline-rail-row");
-			row.dataset.index = String(i);
 			row.style.setProperty("--depth", String(Math.min(it.depth, MAX_DEPTH_STYLE)));
 			row.createDiv("outline-rail-tick");
 			return row;
 		});
 	}
 
-	private rowIndex(target: EventTarget | null): number {
-		if (!(target instanceof HTMLElement)) return -1;
-		const row = target.closest<HTMLElement>(".outline-rail-row");
-		const i = row ? Number(row.dataset.index) : -1;
-		return Number.isInteger(i) && i < this.items.length ? i : -1;
+	/**
+	 * Row under a viewport y coordinate. Rows have a uniform height, so this is
+	 * arithmetic rather than hit-testing, and the rail's padding maps to the
+	 * first/last row instead of a dead zone.
+	 */
+	private indexAtY(y: number): number {
+		const n = this.rows.length;
+		if (!n) return -1;
+		const first = this.rows[0].getBoundingClientRect();
+		const h = first.height || 1;
+		return Math.max(0, Math.min(n - 1, Math.floor((y - first.top) / h)));
+	}
+
+	// ── Magnification ─────────────────────────────────────────────────────
+
+	private queueMagnify() {
+		if (this.magnifyFrame || !this.alive || !this.plugin.settings.magnify) return;
+		this.magnifyFrame = requestAnimationFrame(() => {
+			this.magnifyFrame = 0;
+			this.magnify();
+		});
+	}
+
+	private magnify() {
+		const n = this.rows.length;
+		if (!n) return;
+		const y = this.pointerY;
+		const first = this.rows[0].getBoundingClientRect();
+		const h = first.height || 1;
+		for (let i = 0; i < n; i++) {
+			let near = 0;
+			if (y !== null) {
+				const d = Math.abs(first.top + (i + 0.5) * h - y) / h;
+				// Cosine falloff: full size under the pointer, easing to 0 at the radius.
+				if (d < MAGNIFY_RADIUS) near = 0.5 + 0.5 * Math.cos((Math.PI * d) / MAGNIFY_RADIUS);
+			}
+			const value = near >= 0.02 ? near.toFixed(2) : "";
+			const row = this.rows[i];
+			if (row.dataset.near === value) continue;
+			row.dataset.near = value;
+			if (value) {
+				row.style.setProperty("--near", value);
+				row.style.setProperty("--grow", `${(near * MAGNIFY_MAX).toFixed(1)}px`);
+			} else {
+				row.style.removeProperty("--near");
+				row.style.removeProperty("--grow");
+			}
+		}
 	}
 
 	// ── Active heading ────────────────────────────────────────────────────
 
 	private queueActiveUpdate() {
-		if (this.frame || !this.alive) return;
-		this.frame = requestAnimationFrame(() => {
-			this.frame = 0;
+		if (this.activeFrame || !this.alive) return;
+		this.activeFrame = requestAnimationFrame(() => {
+			this.activeFrame = 0;
 			this.updateActive();
 		});
 	}
@@ -185,6 +252,7 @@ export class Rail extends Component {
 		this.hovered = i;
 		this.rows[i]?.addClass("is-hovered");
 		void this.showCard(i);
+		void this.warmCards();
 	}
 
 	private scheduleHide() {
@@ -199,38 +267,84 @@ export class Rail extends Component {
 
 	private hideCard() {
 		this.cancelHide();
-		this.renderSeq++;
+		this.showSeq++;
 		this.rows[this.hovered]?.removeClass("is-hovered");
 		this.hovered = -1;
 		this.cardEl?.removeClass("is-visible");
 	}
 
 	private async showCard(i: number) {
-		const seq = ++this.renderSeq;
-		const item = this.items[i];
-		if (!item) return;
+		const seq = ++this.showSeq;
+		const content = await this.getCard(i);
+		if (seq !== this.showSeq || !this.alive) return;
+		this.cardEl.replaceChildren(content);
+		this.positionCard(i);
+		this.cardEl.addClass("is-visible");
+	}
+
+	/**
+	 * Pre-render cards while the pointer is on the rail, nearest to the pointer
+	 * first, so moving along the rail swaps in finished cards instead of
+	 * waiting on a render.
+	 */
+	private async warmCards() {
+		if (this.warming) return;
+		this.warming = true;
+		try {
+			while (this.alive && this.hovered >= 0) {
+				const next = this.nearestUnrendered(this.hovered);
+				if (next < 0) break;
+				await this.getCard(next);
+				await new Promise((r) => requestAnimationFrame(r));
+			}
+		} finally {
+			this.warming = false;
+		}
+	}
+
+	private nearestUnrendered(from: number): number {
+		const n = this.items.length;
+		for (let d = 0; d < n; d++) {
+			if (from + d < n && !this.cards.has(from + d)) return from + d;
+			if (from - d >= 0 && !this.cards.has(from - d)) return from - d;
+		}
+		return -1;
+	}
+
+	private clearCards() {
+		this.cards.clear();
+		if (this.cardOwner) this.removeChild(this.cardOwner);
+		this.cardOwner = null;
+	}
+
+	private getCard(i: number): Promise<HTMLElement> {
+		let card = this.cards.get(i);
+		if (!card) {
+			if (!this.cardOwner) this.cardOwner = this.addChild(new Component());
+			card = this.buildCard(this.items[i], this.cardOwner);
+			this.cards.set(i, card);
+		}
+		return card;
+	}
+
+	private async buildCard(item: RailItem, owner: Component): Promise<HTMLElement> {
 		const { showPreview, showBreadcrumbs } = this.plugin.settings;
 		const { source } = this;
 		const app = this.plugin.app;
-
-		const component = new Component();
-		component.load();
-		const frag = createDiv();
+		const el = createDiv("outline-rail-card-content");
 
 		if (showBreadcrumbs && item.parent >= 0) {
 			const trail: string[] = [];
 			for (let p = item.parent; p >= 0; p = this.items[p].parent) trail.unshift(plainText(this.items[p].title));
 			// Keep the nearest ancestors; they're the useful part when space runs out.
 			const shown = trail.length > 2 ? ["…", ...trail.slice(-2)] : trail;
-			frag.createDiv({ cls: "outline-rail-card-crumbs", text: shown.join(" › ") });
+			el.createDiv({ cls: "outline-rail-card-crumbs", text: shown.join(" › ") });
 		}
 
-		const titleEl = frag.createDiv("outline-rail-card-title");
-		const bodyEl = createDiv("outline-rail-card-preview");
-
+		const titleEl = el.createDiv("outline-rail-card-title");
 		try {
 			if (source.renderMarkdown) {
-				await MarkdownRenderer.render(app, escapeBlockSyntax(item.title), titleEl, source.sourcePath, component);
+				await MarkdownRenderer.render(app, escapeBlockSyntax(item.title), titleEl, source.sourcePath, owner);
 				unwrapParagraph(titleEl);
 			} else {
 				titleEl.setText(item.title);
@@ -239,29 +353,19 @@ export class Rail extends Component {
 			if (showPreview) {
 				const preview = await source.getPreview(item, this.items);
 				if (preview) {
+					const bodyEl = el.createDiv("outline-rail-card-preview");
 					if (source.renderMarkdown) {
-						await MarkdownRenderer.render(app, preview, bodyEl, source.sourcePath, component);
+						await MarkdownRenderer.render(app, preview, bodyEl, source.sourcePath, owner);
 					} else {
 						bodyEl.setText(preview);
 					}
-					frag.appendChild(bodyEl);
 				}
 			}
 		} catch (err) {
 			console.error("Outline Rail: failed to render preview", err);
+			if (!titleEl.hasChildNodes()) titleEl.setText(item.title);
 		}
-
-		if (seq !== this.renderSeq || !this.alive) {
-			component.unload();
-			return;
-		}
-
-		this.cardComponent?.unload();
-		this.cardComponent = component;
-		this.cardEl.empty();
-		while (frag.firstChild) this.cardEl.appendChild(frag.firstChild);
-		this.positionCard(i);
-		this.cardEl.addClass("is-visible");
+		return el;
 	}
 
 	private positionCard(i: number) {
@@ -273,12 +377,11 @@ export class Rail extends Component {
 		const railRect = this.railEl.getBoundingClientRect();
 		const card = this.cardEl;
 
-		const gap = 6;
 		if (this.plugin.settings.side === "left") {
-			card.style.left = `${railRect.right - hostRect.left + gap}px`;
+			card.style.left = `${railRect.right - hostRect.left}px`;
 			card.style.right = "";
 		} else {
-			card.style.right = `${hostRect.right - railRect.left + gap}px`;
+			card.style.right = `${hostRect.right - railRect.left}px`;
 			card.style.left = "";
 		}
 
