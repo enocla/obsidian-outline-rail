@@ -1,7 +1,7 @@
 {
 	"id": "outline-rail",
 	"name": "Outline Rail",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"minAppVersion": "1.4.0",
 	"description": "A minimap-style heading rail on the edge of notes and PDFs, with a hover card that previews each section.",
 	"author": "enocla",
