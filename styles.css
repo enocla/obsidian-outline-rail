@@ -199,3 +199,30 @@
 .outline-rail-card-preview .collapse-indicator {
 	display: none;
 }
+
+/* ── Header breadcrumbs ─────────────────────────────────────────────── */
+
+.outline-rail-crumbs {
+	/* inline-flex so it sits on the title's line whether or not the header row is a flex box */
+	display: inline-flex;
+	align-items: center;
+	flex: 0 1 auto;
+	min-width: 0;
+	white-space: nowrap;
+}
+
+.outline-rail-crumb {
+	max-width: 16em;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--text-muted);
+	cursor: var(--cursor, pointer);
+}
+
+.outline-rail-crumb.is-current {
+	color: var(--text-normal);
+}
+
+.outline-rail-crumb:hover {
+	color: var(--text-accent);
+}

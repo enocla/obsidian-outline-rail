@@ -12,6 +12,7 @@ export interface OutlineRailSettings {
 	previewLines: number;
 	previewWidth: number;
 	magnify: boolean;
+	headerBreadcrumbs: boolean;
 	showBreadcrumbs: boolean;
 	markdown: boolean;
 	pdf: boolean;
@@ -26,6 +27,7 @@ export const DEFAULT_SETTINGS: OutlineRailSettings = {
 	previewLines: 3,
 	previewWidth: 340,
 	magnify: true,
+	headerBreadcrumbs: true,
 	showBreadcrumbs: false,
 	markdown: true,
 	pdf: true,
@@ -75,6 +77,16 @@ export class OutlineRailSettingTab extends PluginSettingTab {
 			.addToggle((t) =>
 				t.setValue(s.magnify).onChange(async (v) => {
 					s.magnify = v;
+					await save();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Current heading in the title bar")
+			.setDesc("Append the headings you're reading under to the note title, e.g. Notes / Chapter 6 / Section. Click one to jump to it.")
+			.addToggle((t) =>
+				t.setValue(s.headerBreadcrumbs).onChange(async (v) => {
+					s.headerBreadcrumbs = v;
 					await save();
 				}),
 			);

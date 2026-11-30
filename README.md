@@ -8,6 +8,7 @@ A minimap-style outline for Obsidian. Every heading in the open note or PDF beco
 
 - **Ticks for H1–H6.** Ticks hug the edge of the view, and their length shows nesting (deeper headings are shorter), worked out from the headings actually shown, so a jump from H1 to H3 doesn't leave a gap. The tick for the section you're reading is longer and darker, and it follows you as you scroll. Ticks near the pointer grow, dock-style, as you move along the rail.
 - **Hover card.** Shows the heading and the first lines of its section, both rendered as Markdown (bold, code, links, lists, code blocks). A heading with no text of its own lists its sub-headings instead. Breadcrumbs for parent headings are optional. Cards are pre-rendered outward from the pointer, so moving along the rail swaps them in instantly.
+- **Current heading in the title bar.** The view header shows where you are, e.g. `Coursework / STAT231 / Course Notes / Chapter 6 / Tests / Chi-squared`, and updates as you scroll. Click a heading in the trail to jump to it.
 - **Notes and PDFs.** Works in editing, Live Preview and reading mode. PDFs use their built-in outline (bookmarks), and the preview shows the page text that follows the heading.
 - **Left or right.** Choose a side in settings or with the command *Move outline rail to the other side*.
 - Settings for which heading levels to show, preview width and length, magnification, and the minimum number of headings before the rail appears.

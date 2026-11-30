@@ -16,6 +16,11 @@ export class Rail extends Component {
 	private railEl!: HTMLElement;
 	private listEl!: HTMLElement;
 	private cardEl!: HTMLElement;
+	/** Heading trail appended to the view header's title, or null when disabled. */
+	private crumbsEl: HTMLElement | null = null;
+	/** Item index the header trail currently shows (-1 = none, -2 = needs a redraw). */
+	private crumbIndex = -2;
+	private shown = false;
 
 	private items: RailItem[] = [];
 	private rows: HTMLElement[] = [];
@@ -59,6 +64,17 @@ export class Rail extends Component {
 		this.cardEl.style.setProperty("--outline-rail-lines", String(previewLines));
 		this.cardEl.style.setProperty("--outline-rail-card-width", `${previewWidth}px`);
 
+		if (this.plugin.settings.headerBreadcrumbs) {
+			const crumbs = (this.crumbsEl = createDiv("outline-rail-crumbs"));
+			this.registerDomEvent(crumbs, "click", (e) => {
+				// Keep the click away from the title's own rename/reveal handlers.
+				e.stopPropagation();
+				const target = e.target instanceof HTMLElement ? e.target.closest<HTMLElement>("[data-index]") : null;
+				if (!target) return;
+				this.jumpTo(Number(target.dataset.index));
+			});
+		}
+
 		this.registerDomEvent(this.railEl, "mousemove", (e) => {
 			this.pointerY = e.clientY;
 			this.cancelHide();
@@ -75,9 +91,7 @@ export class Rail extends Component {
 			const i = this.indexAtY(e.clientY);
 			if (i < 0) return;
 			e.preventDefault();
-			this.source.navigate(this.items[i]);
-			this.navLockUntil = Date.now() + NAV_SETTLE_MS;
-			this.setActive(i);
+			this.jumpTo(i);
 		});
 		this.registerDomEvent(
 			this.source.scrollRoot,
@@ -109,6 +123,7 @@ export class Rail extends Component {
 		this.clearCards();
 		this.railEl.remove();
 		this.cardEl.remove();
+		this.crumbsEl?.remove();
 		this.source.host.removeClass("outline-rail-host");
 	}
 
@@ -145,7 +160,8 @@ export class Rail extends Component {
 			this.setHovered(i);
 		}
 
-		this.railEl.toggle(this.items.length > 0 && this.items.length >= minHeadings);
+		this.shown = this.items.length > 0 && this.items.length >= minHeadings;
+		this.railEl.toggle(this.shown);
 		this.updateActive(true);
 	}
 
@@ -153,6 +169,7 @@ export class Rail extends Component {
 		this.hideCard();
 		this.listEl.empty();
 		this.active = -1;
+		this.crumbIndex = -2;
 		this.rows = this.items.map((it) => {
 			const row = this.listEl.createDiv("outline-rail-row");
 			row.style.setProperty("--depth", String(Math.min(it.depth, MAX_DEPTH_STYLE)));
@@ -224,8 +241,55 @@ export class Rail extends Component {
 	private updateActive(force = false) {
 		if (!force && Date.now() < this.navLockUntil) return;
 		const i = this.source.getActiveIndex(this.items);
-		// Above the first heading (frontmatter, intro text) → treat the first as current.
+		// Above the first heading (frontmatter, intro text) → treat the first as current
+		// on the rail, but leave the header trail empty: the reader isn't in a section yet.
 		this.setActive(i < 0 && this.items.length ? 0 : i);
+		this.renderCrumbs(i);
+	}
+
+	private jumpTo(i: number) {
+		const item = this.items[i];
+		if (!item) return;
+		this.source.navigate(item);
+		this.navLockUntil = Date.now() + NAV_SETTLE_MS;
+		this.setActive(i);
+		this.renderCrumbs(i);
+	}
+
+	// ── Header breadcrumbs ────────────────────────────────────────────────
+
+	/** The view header's title row (folder path + note title). Not public API. */
+	private titleContainer(): HTMLElement | null {
+		const leafContent = this.source.host.parentElement;
+		return leafContent?.querySelector<HTMLElement>(":scope > .view-header .view-header-title-container") ?? null;
+	}
+
+	/** Show the path of headings down to item `i` after the note title. */
+	private renderCrumbs(i: number) {
+		const el = this.crumbsEl;
+		if (!el) return;
+		const container = this.titleContainer();
+		if (!container) return;
+		// Obsidian may rebuild the header; re-attach if we've been dropped.
+		if (el.parentElement !== container) {
+			container.appendChild(el);
+			this.crumbIndex = -2;
+		}
+
+		const index = this.shown && this.items[i] ? i : -1;
+		if (index === this.crumbIndex) return;
+		this.crumbIndex = index;
+		el.empty();
+		const trail: number[] = [];
+		for (let p = index; p >= 0; p = this.items[p].parent) trail.unshift(p);
+		for (const p of trail) {
+			el.createSpan({ cls: "view-header-breadcrumb-separator", text: "/" });
+			const title = plainText(this.items[p].title);
+			const crumb = el.createSpan({ cls: "outline-rail-crumb", text: title, attr: { "data-index": String(p) } });
+			crumb.setAttr("aria-label", title);
+			if (p === index) crumb.addClass("is-current");
+		}
+		el.toggle(trail.length > 0);
 	}
 
 	private setActive(i: number) {
