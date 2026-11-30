@@ -202,27 +202,46 @@
 
 /* ── Header breadcrumbs ─────────────────────────────────────────────── */
 
+/* Sits after .view-header-title in Obsidian's flex title row. The title never
+   shrinks and the folder path shrinks with weight 100; this shares the squeeze
+   with the folder path instead of pushing it out entirely. */
 .outline-rail-crumbs {
-	/* inline-flex so it sits on the title's line whether or not the header row is a flex box */
-	display: inline-flex;
+	display: flex;
 	align-items: center;
-	flex: 0 1 auto;
+	flex: 0 30 auto;
 	min-width: 0;
+	overflow: hidden;
 	white-space: nowrap;
+	color: var(--text-muted);
+}
+
+.outline-rail-crumbs .view-header-breadcrumb-separator {
+	flex: none;
+	padding: 2px 1px;
+	color: var(--text-faint);
 }
 
 .outline-rail-crumb {
-	max-width: 16em;
+	flex: 0 3 auto;
+	min-width: 2.5em;
+	max-width: 22em;
+	padding: 2px 4px;
+	border-radius: var(--radius-s);
 	overflow: hidden;
 	text-overflow: ellipsis;
-	color: var(--text-muted);
 	cursor: var(--cursor, pointer);
 }
 
+/* The heading you're in gives way last. */
 .outline-rail-crumb.is-current {
+	flex-shrink: 1;
+}
+
+.is-focused .workspace-leaf.mod-active .outline-rail-crumb.is-current {
 	color: var(--text-normal);
 }
 
 .outline-rail-crumb:hover {
-	color: var(--text-accent);
+	background-color: var(--background-modifier-hover);
+	color: var(--text-normal);
 }
