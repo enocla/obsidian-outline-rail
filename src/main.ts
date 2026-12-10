@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS, OutlineRailSettings, OutlineRailSettingTab } from "./
 import { MarkdownSource } from "./sources/markdown";
 import { PdfSource } from "./sources/pdf";
 import type { OutlineSource } from "./types";
+import { OUTLINE_VIEW_TYPE, OutlineView } from "./view";
 
 export default class OutlineRailPlugin extends Plugin {
 	settings!: OutlineRailSettings;
@@ -14,6 +15,14 @@ export default class OutlineRailPlugin extends Plugin {
 	async onload() {
 		await this.loadSettings();
 		this.addSettingTab(new OutlineRailSettingTab(this.app, this));
+
+		this.registerView(OUTLINE_VIEW_TYPE, (leaf) => new OutlineView(leaf, this));
+		this.registerHoverLinkSource(OUTLINE_VIEW_TYPE, { display: "Outline Rail sidebar", defaultMod: true });
+		this.addCommand({
+			id: "open-outline",
+			name: "Show outline in sidebar",
+			callback: () => void this.openOutline(true),
+		});
 
 		this.addCommand({
 			id: "toggle",
@@ -33,7 +42,10 @@ export default class OutlineRailPlugin extends Plugin {
 			},
 		});
 
-		this.app.workspace.onLayoutReady(() => this.sync());
+		this.app.workspace.onLayoutReady(() => {
+			this.sync();
+			void this.addOutlineOnFirstRun();
+		});
 		this.registerEvent(this.app.workspace.on("layout-change", () => this.syncSoon()));
 		this.registerEvent(this.app.workspace.on("file-open", () => this.syncSoon()));
 		this.registerEvent(this.app.workspace.on("active-leaf-change", () => this.syncSoon()));
@@ -82,14 +94,43 @@ export default class OutlineRailPlugin extends Plugin {
 		}
 	}
 
+	/** Rail source for a view, honouring the per-document-type settings. */
 	private sourceFor(view: View): OutlineSource | null {
-		if (view instanceof MarkdownView) {
-			return this.settings.markdown ? new MarkdownSource(this.app, view) : null;
-		}
-		if (view instanceof ItemView && view.getViewType() === "pdf") {
-			return this.settings.pdf ? new PdfSource(view) : null;
-		}
+		if (view instanceof MarkdownView && !this.settings.markdown) return null;
+		if (view instanceof ItemView && view.getViewType() === "pdf" && !this.settings.pdf) return null;
+		return this.createSource(view);
+	}
+
+	/** True for views that have an outline: Markdown notes and PDFs. */
+	isOutlineable(view: View): boolean {
+		return view instanceof MarkdownView || (view instanceof ItemView && view.getViewType() === "pdf");
+	}
+
+	createSource(view: View): OutlineSource | null {
+		if (view instanceof MarkdownView) return new MarkdownSource(this.app, view);
+		if (view instanceof ItemView && view.getViewType() === "pdf") return new PdfSource(view);
 		return null;
+	}
+
+	/** Open (or reveal) the outline tab in the right sidebar. */
+	async openOutline(reveal: boolean) {
+		const { workspace } = this.app;
+		let leaf = workspace.getLeavesOfType(OUTLINE_VIEW_TYPE)[0];
+		if (!leaf) {
+			const right = workspace.getRightLeaf(false);
+			if (!right) return;
+			await right.setViewState({ type: OUTLINE_VIEW_TYPE, active: reveal });
+			leaf = right;
+		}
+		if (reveal) await workspace.revealLeaf(leaf);
+	}
+
+	/** Add the sidebar tab once, on first run; after that the user's layout decides. */
+	private async addOutlineOnFirstRun() {
+		if (this.settings.outlineTabAdded) return;
+		this.settings.outlineTabAdded = true;
+		await this.saveData(this.settings);
+		if (this.app.workspace.getLeavesOfType(OUTLINE_VIEW_TYPE).length === 0) await this.openOutline(false);
 	}
 
 	/** Tear down and rebuild all rails (after a settings change). */
@@ -97,6 +138,9 @@ export default class OutlineRailPlugin extends Plugin {
 		for (const rail of this.rails.values()) this.removeChild(rail);
 		this.rails.clear();
 		this.sync();
+		for (const leaf of this.app.workspace.getLeavesOfType(OUTLINE_VIEW_TYPE)) {
+			if (leaf.view instanceof OutlineView) leaf.view.reload();
+		}
 	}
 
 	async loadSettings() {

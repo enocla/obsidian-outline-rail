@@ -1,4 +1,5 @@
 import { Component, MarkdownRenderer } from "obsidian";
+import { buildItems, plainText, renderHeading, signatureOf } from "./headings";
 import type OutlineRailPlugin from "./main";
 import type { OutlineSource, RailItem } from "./types";
 
@@ -134,22 +135,12 @@ export class Rail extends Component {
 		if (seq !== this.refreshSeq || !this.alive) return;
 
 		const { levels, minHeadings } = this.plugin.settings;
-		const visible = raw.filter((it) => levels[it.level - 1] ?? true);
-
-		// Nesting is derived from the headings actually shown, so skipped levels
-		// (H1 → H3) or hidden levels don't leave gaps in the hierarchy.
-		const stack: number[] = [];
-		this.items = visible.map((it, i) => {
-			while (stack.length && visible[stack[stack.length - 1]].level >= it.level) stack.pop();
-			const item: RailItem = { ...it, depth: stack.length, parent: stack.length ? stack[stack.length - 1] : -1 };
-			stack.push(i);
-			return item;
-		});
+		this.items = buildItems(raw, levels);
 
 		// Section text may have changed even if the headings didn't.
 		this.clearCards();
 
-		const signature = this.items.map((it) => `${it.depth}:${it.title}`).join("\n");
+		const signature = signatureOf(this.items);
 		if (signature !== this.signature) {
 			this.signature = signature;
 			this.renderRows();
@@ -407,12 +398,7 @@ export class Rail extends Component {
 
 		const titleEl = el.createDiv("outline-rail-card-title");
 		try {
-			if (source.renderMarkdown) {
-				await MarkdownRenderer.render(app, escapeBlockSyntax(item.title), titleEl, source.sourcePath, owner);
-				unwrapParagraph(titleEl);
-			} else {
-				titleEl.setText(item.title);
-			}
+			await renderHeading(app, source, item.title, titleEl, owner);
 
 			if (showPreview) {
 				const preview = await source.getPreview(item, this.items);
@@ -454,26 +440,4 @@ export class Rail extends Component {
 		const max = Math.max(8, host.clientHeight - h - 8);
 		card.style.top = `${Math.min(Math.max(center - h / 2, 8), max)}px`;
 	}
-}
-
-/** Stop a heading like "1. Intro" or "- foo" from rendering as a list. */
-function escapeBlockSyntax(text: string): string {
-	return text.replace(/^(\s*)(\d+)([.)])(\s)/, "$1$2\\$3$4").replace(/^(\s*)([-+*>#])(\s|$)/, "$1\\$2$3");
-}
-
-function unwrapParagraph(el: HTMLElement) {
-	const only = el.children.length === 1 ? el.firstElementChild : null;
-	if (only?.tagName === "P") {
-		while (only.firstChild) el.insertBefore(only.firstChild, only);
-		only.remove();
-	}
-}
-
-/** Rough Markdown → text, for breadcrumbs. */
-function plainText(md: string): string {
-	return md
-		.replace(/\[\[([^\]|]+\|)?([^\]]+)\]\]/g, "$2")
-		.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-		.replace(/[*_~=`]+/g, "")
-		.trim();
 }

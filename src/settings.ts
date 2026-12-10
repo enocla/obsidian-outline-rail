@@ -17,6 +17,8 @@ export interface OutlineRailSettings {
 	markdown: boolean;
 	pdf: boolean;
 	minHeadings: number;
+	/** Set once the sidebar outline tab has been added on first run. */
+	outlineTabAdded: boolean;
 }
 
 export const DEFAULT_SETTINGS: OutlineRailSettings = {
@@ -32,6 +34,7 @@ export const DEFAULT_SETTINGS: OutlineRailSettings = {
 	markdown: true,
 	pdf: true,
 	minHeadings: 1,
+	outlineTabAdded: false,
 };
 
 export class OutlineRailSettingTab extends PluginSettingTab {
