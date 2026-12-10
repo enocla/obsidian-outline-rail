@@ -37,6 +37,8 @@ export class Rail extends Component {
 	private activeFrame = 0;
 	private magnifyFrame = 0;
 	private navLockUntil = 0;
+	/** Heading the last click jumped to; shown as current until the jump settles. */
+	private navIndex = -1;
 
 	/** Rendered cards for the current items, keyed by index. Cleared on refresh. */
 	private cards = new Map<number, Promise<HTMLElement>>();
@@ -143,6 +145,7 @@ export class Rail extends Component {
 		const signature = signatureOf(this.items);
 		if (signature !== this.signature) {
 			this.signature = signature;
+			this.navLockUntil = 0;
 			this.renderRows();
 		} else if (this.hovered >= 0) {
 			// Keep the open card in sync with the new content.
@@ -230,7 +233,16 @@ export class Rail extends Component {
 	}
 
 	private updateActive(force = false) {
-		if (!force && Date.now() < this.navLockUntil) return;
+		// Right after a jump, keep the clicked heading. The viewer may still be at the
+		// old position (pdf.js scrolls asynchronously), so even a forced update — e.g.
+		// from the refresh that follows the click focusing the leaf — must not read it.
+		if (Date.now() < this.navLockUntil) {
+			if (force) {
+				this.setActive(this.navIndex);
+				this.renderCrumbs(this.navIndex);
+			}
+			return;
+		}
 		const i = this.source.getActiveIndex(this.items);
 		// Above the first heading (frontmatter, intro text) → treat the first as current
 		// on the rail, but leave the header trail empty: the reader isn't in a section yet.
@@ -243,6 +255,7 @@ export class Rail extends Component {
 		if (!item) return;
 		this.source.navigate(item);
 		this.navLockUntil = Date.now() + NAV_SETTLE_MS;
+		this.navIndex = i;
 		this.setActive(i);
 		this.renderCrumbs(i);
 	}

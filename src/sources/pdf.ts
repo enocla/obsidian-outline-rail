@@ -44,6 +44,7 @@ interface PdfData {
 const MAX_PDF_LEVEL = 6;
 const PREVIEW_CHARS = 600;
 const LOAD_TIMEOUT_MS = 15000;
+const BUS_EVENTS = ["pagechanging", "updateviewarea"];
 
 export class PdfSource implements OutlineSource {
 	readonly renderMarkdown = false;
@@ -90,17 +91,23 @@ export class PdfSource implements OutlineSource {
 		owner.register(() => this.unbindBus());
 	}
 
-	/** Listen for page changes directly when pdf.js exposes its event bus. */
+	/**
+	 * Listen to pdf.js directly when it exposes its event bus. `updateviewarea`
+	 * fires after pdf.js has updated its location, which DOM scroll events
+	 * can beat by a frame (a page jump would otherwise read the old position).
+	 */
 	private bindBus() {
 		const bus = this.viewer?.eventBus;
 		if (!bus || bus === this.boundBus || !this.busHandler) return;
 		this.unbindBus();
-		bus.on("pagechanging", this.busHandler);
+		for (const name of BUS_EVENTS) bus.on(name, this.busHandler);
 		this.boundBus = bus;
 	}
 
 	private unbindBus() {
-		if (this.boundBus && this.busHandler) this.boundBus.off("pagechanging", this.busHandler);
+		const bus = this.boundBus;
+		const handler = this.busHandler;
+		if (bus && handler) for (const name of BUS_EVENTS) bus.off(name, handler);
 		this.boundBus = null;
 	}
 

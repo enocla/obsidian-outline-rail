@@ -49,6 +49,8 @@ export class OutlineView extends ItemView {
 	private refreshSeq = 0;
 	private activeFrame = 0;
 	private navLockUntil = 0;
+	/** Heading the last click jumped to; shown as current until the jump settles. */
+	private navIndex = -1;
 	private searchTimer: number | null = null;
 	private refreshTimer: number | null = null;
 
@@ -246,6 +248,7 @@ export class OutlineView extends ItemView {
 		this.items = [];
 		this.active = -1;
 		this.signature = "";
+		this.navLockUntil = 0;
 		this.emptyEl.hide();
 		const source = view ? this.plugin.createSource(view) : null;
 		if (view && source) {
@@ -415,7 +418,13 @@ export class OutlineView extends ItemView {
 	}
 
 	private updateActive(force = false) {
-		if (!force && Date.now() < this.navLockUntil) return;
+		// Right after a jump, keep the clicked heading. The viewer may still be at the
+		// old position (pdf.js scrolls asynchronously), so even a forced update — e.g.
+		// from the refresh that follows the click focusing the leaf — must not read it.
+		if (Date.now() < this.navLockUntil) {
+			if (force) this.setActive(this.navIndex);
+			return;
+		}
 		const source = this.target?.source;
 		this.setActive(source && this.items.length ? source.getActiveIndex(this.items) : -1);
 	}
@@ -454,6 +463,7 @@ export class OutlineView extends ItemView {
 		if (this.isLive(target.view)) this.app.workspace.setActiveLeaf(target.view.leaf, { focus: true });
 		target.source.navigate(item);
 		this.navLockUntil = Date.now() + NAV_SETTLE_MS;
+		this.navIndex = i;
 		this.setActive(i);
 	}
 
