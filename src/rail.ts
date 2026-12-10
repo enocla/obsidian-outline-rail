@@ -72,7 +72,7 @@ export class Rail extends Component {
 			this.registerDomEvent(crumbs, "click", (e) => {
 				// Keep the click away from the title's own rename/reveal handlers.
 				e.stopPropagation();
-				const target = e.target instanceof HTMLElement ? e.target.closest<HTMLElement>("[data-index]") : null;
+				const target = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-index]") : null;
 				if (!target) return;
 				this.jumpTo(Number(target.dataset.index));
 			});

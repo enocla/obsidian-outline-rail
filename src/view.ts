@@ -110,7 +110,7 @@ export class OutlineView extends ItemView {
 			this.treeEl,
 			"click",
 			(e) => {
-				const target = e.target instanceof HTMLElement ? e.target : null;
+				const target = e.target instanceof Element ? e.target : null;
 				const self = target?.closest<HTMLElement>(".tree-item-self");
 				if (!target || !self) return;
 				e.preventDefault();
@@ -473,7 +473,7 @@ export class OutlineView extends ItemView {
 	private onHover(e: MouseEvent) {
 		const source = this.target?.source;
 		if (!source?.renderMarkdown) return;
-		const self = e.target instanceof HTMLElement ? e.target.closest<HTMLElement>(".tree-item-self") : null;
+		const self = e.target instanceof Element ? e.target.closest<HTMLElement>(".tree-item-self") : null;
 		if (!self || (e.relatedTarget instanceof Node && self.contains(e.relatedTarget))) return;
 		const item = this.items[Number(self.dataset.index)];
 		if (!item) return;
